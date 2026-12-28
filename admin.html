@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shop admin</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
+<style>
+/* layout: creator header over a two-column product grid; big number stickers match reel numbers */
+:root{--bg:#fff1f4;--card:#fff;--fg:#2a1033;--muted:#6f5578;--accent:#c2185b;--on:#fff;--g1:#ffd6a5;--g2:#ffadc6;--g3:#c9b6ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b0d22;--card:#2a1634;--fg:#fbeefc;--muted:#c3a9cc;--accent:#ff6fa5;--on:#2a0a18;--g1:#6b3a1f;--g2:#6e1f45;--g3:#35246b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b0d22;--card:#2a1634;--fg:#fbeefc;--muted:#c3a9cc;--accent:#ff6fa5;--on:#2a0a18;--g1:#6b3a1f;--g2:#6e1f45;--g3:#35246b;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg) linear-gradient(170deg,var(--g1),var(--g2) 25%,var(--bg) 55%) no-repeat;min-height:100vh;color:var(--fg);font:16px/1.45 Outfit,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding-block:32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));text-align:center}
+.av{width:88px;height:88px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;font-size:40px;background:var(--card);border:4px solid var(--accent)}
+h1{margin:0;font-size:32px;font-weight:800}
+p{margin:6px 0}
+.note{font-size:13px;color:var(--muted)}
+input{width:100%;margin:16px 0 12px;padding:13px 20px;border:2px solid transparent;border-radius:99px;background:var(--card);color:var(--fg);font:inherit}
+input:focus{border-color:var(--accent);outline:none}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+button{padding:7px 16px;border:0;border-radius:99px;background:var(--card);color:var(--fg);font:600 15px Outfit,system-ui,sans-serif;cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);color:var(--on)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+li a{height:100%;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);border-radius:20px;color:inherit;text-decoration:none;box-shadow:0 6px 18px #5a10401f;transition:transform .2s}
+li a:hover{transform:translateY(-4px)}
+.n{aspect-ratio:1;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,var(--g1),var(--g3));font-size:40px;font-weight:800;overflow:hidden}
+.n img{width:100%;height:100%;object-fit:cover}
+.t{flex:1;font-weight:600;overflow-wrap:anywhere}
+.t small{display:block;font-weight:400;color:var(--muted)}
+.b{padding:9px;border-radius:99px;background:var(--accent);color:var(--on);font-weight:600}
+@media (prefers-reduced-motion:reduce){li a{transition:none}}
+</style>
+
+<style>
+[hidden]{display:none!important}body{margin:0}
+form{display:grid;gap:10px}form input{margin:0;border-radius:14px}label{text-align:left;font-size:14px}
+.row{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px;margin-top:8px;text-align:left}
+.row span{flex:1;min-width:0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>Shop admin</h1>
+<p id="msg" role="status"></p>
+<form id="login">
+  <input id="email" type="email" placeholder="Email" required aria-label="Email">
+  <input id="pass" type="password" placeholder="Password" required aria-label="Password">
+  <button>Log in</button>
+</form>
+<section id="panel" hidden>
+  <form id="add">
+    <input id="link" type="url" placeholder="Your affiliate link (https://...)" required aria-label="Affiliate link">
+    <input id="name" placeholder="Product name" required aria-label="Product name">
+    <input id="category" placeholder="Category, e.g. Home" required aria-label="Category">
+    <input id="store" value="Amazon" required aria-label="Store">
+    <label>Photo (optional) <input id="photo" type="file" accept="image/*"></label>
+    <button id="save">Add product</button>
+    <button type="button" id="cancel" hidden>Cancel edit</button>
+  </form>
+  <div id="items"></div>
+  <p><button id="out">Log out</button></p>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let editing = null;
+const say = t => $("msg").textContent = t;
+function show(on){ $("login").hidden=on; $("panel").hidden=!on; if(on) list(); }
+function reset(){ editing=null; $("add").reset(); $("save").textContent="Add product"; $("cancel").hidden=true; }
+function button(text, fn){ const b=document.createElement("button"); b.type="button"; b.textContent=text; b.onclick=fn; return b; }
+async function list(){
+  const {data,error} = await db.from("products").select("*").order("no",{ascending:false});
+  if(error) return say(error.message);
+  $("items").replaceChildren(...data.map(p=>{
+    const row=document.createElement("div"); row.className="row";
+    const t=document.createElement("span"); t.textContent="#"+p.no+" "+p.name;
+    row.append(t, button("Edit",()=>{
+      editing=p; for(const k of ["name","link","category","store"]) $(k).value=p[k];
+      $("save").textContent="Save changes"; $("cancel").hidden=false; scrollTo(0,0);
+    }), button("Delete", async e=>{
+      const b=e.target;
+      if(b.textContent!=="Sure?") return b.textContent="Sure?";
+      const {error}=await db.from("products").delete().eq("no",p.no);
+      say(error?error.message:"Deleted"); reset(); list();
+    }));
+    return row;
+  }));
+}
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword({email:$("email").value, password:$("pass").value});
+  if(error) return say(error.message === "Failed to fetch" ? "Cannot reach Supabase. Check the URL in config.js and your internet." : error.message);
+  say(""); show(true);
+};
+function readLink(text){
+  let u;
+  try{ u = new URL(text.trim()); }catch(e){ return null; }
+  const host = u.hostname.replace(/^www\./,"");
+  const inner = u.searchParams.get("url");
+  const sponsored = u.pathname.startsWith("/sspa/") && !!inner;
+  const page = sponsored ? new URL(inner, u.origin) : u;
+  const m = page.pathname.match(/\/([^\/]+)\/(?:dp|gp\/product)\//);
+  let name = "";
+  if(m && m[1]!=="gp"){ try{ name = decodeURIComponent(m[1]).replace(/-+/g," ").trim(); }catch(e){} }
+  const words = (name+" "+(page.searchParams.get("keywords")||"")).toLowerCase();
+  const rules = [
+    ["Fashion", /\b(kurti|kurta|saree|dress|shirt|t ?shirt|jeans|top|shoes?|sandals?|watch|bag|handbag|earrings?|sleeves?|lehenga)\b/],
+    ["Beauty", /\b(serum|cream|lipstick|shampoo|face ?wash|sunscreen|perfume|makeup|kajal)\b/],
+    ["Tech", /\b(phone|earbuds|headphones?|charger|cable|laptop|keyboard|mouse|tripod|speaker|ring light|power ?bank)\b/],
+    ["Home", /\b(lamp|kitchen|bottle|organi[sz]er|bedsheet|curtain|decor|cooker|mixer|storage|mug)\b/],
+    ["Fitness", /\b(yoga|dumbbells?|gym|fitness|skipping)\b/]];
+  const hit = rules.find(r => r[1].test(words));
+  const amazon = /(^|\.)(amazon\.[a-z.]+|amzn\.(to|in))$/.test(host);
+  const short = /^amzn\./.test(host);
+  return {name, category: hit ? hit[0] : "Other", store: amazon ? "Amazon" : host.split(".")[0].replace(/^./,c=>c.toUpperCase()),
+    warn: sponsored ? "This is a sponsored ad link and earns you nothing. Paste your own affiliate link."
+      : amazon && !short && !u.searchParams.get("tag") ? "No affiliate tag found. Use Get Link in Amazon Associates."
+      : !name ? "No name found in this link. Please type it." : "Check the details, then tap Add product."};
+}
+$("link").oninput = () => {
+  const r = readLink($("link").value);
+  if(!r || editing) return;
+  $("name").value=r.name; $("category").value=r.category; $("store").value=r.store; say(r.warn);
+};
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const item = {};
+  for(const k of ["name","link","category","store"]) item[k]=$(k).value.trim();
+  if(!item.link.startsWith("https://")) return say("The link must start with https://");
+  $("save").disabled=true; say("Saving...");
+  try{
+    const f=$("photo").files[0];
+    if(f){
+      const path=Date.now()+"."+f.name.split(".").pop().toLowerCase();
+      const up=await db.storage.from("photos").upload(path,f);
+      if(up.error) throw up.error;
+      item.photo=db.storage.from("photos").getPublicUrl(path).data.publicUrl;
+    }
+    const res = editing ? await db.from("products").update(item).eq("no",editing.no)
+                        : await db.from("products").insert(item);
+    if(res.error) throw res.error;
+    say("Saved"); reset(); list();
+  }catch(err){ say(err.message); }
+  $("save").disabled=false;
+};
+$("cancel").onclick = reset;
+$("out").onclick = async () => { await db.auth.signOut(); show(false); };
+db.auth.getSession().then(({data}) => show(!!data.session));
+</script>
+</body>
+</html>
