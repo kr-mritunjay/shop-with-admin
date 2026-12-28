@@ -54,9 +54,9 @@ li:nth-child(4n) .n{background:linear-gradient(135deg,#ffb020,#ff5e62)}
 <main>
 <div class="av" aria-hidden="true">✨</div>
 <h1>My product picks</h1>
-<p>Find the number from my reel or post, then tap to buy.</p>
+<p>Seen it in my reel or post? Find it here and tap to buy.</p>
 <p class="note">As an Amazon Associate I earn from qualifying purchases. Links here are paid links.</p>
-<input id="q" type="search" placeholder="Search by name or number" aria-label="Search products">
+<input id="q" type="search" placeholder="Search products" aria-label="Search products">
 <nav id="cats"></nav>
 <ul id="list"></ul>
 <p id="none">Loading products…</p>
@@ -69,14 +69,14 @@ const $ = id => document.getElementById(id);
 let cat = "All";
 function el(tag, cls, text){const e=document.createElement(tag); if(cls)e.className=cls; if(text)e.textContent=text; return e;}
 function render(){
-  const q = $("q").value.trim().toLowerCase().replace("#","");
-  const shown = products.filter(p => (cat==="All"||p.category===cat) && (!q || String(p.no)===q || p.name.toLowerCase().includes(q)));
+  const q = $("q").value.trim().toLowerCase();
+  const shown = products.filter(p => (cat==="All"||p.category===cat) && (!q || p.name.toLowerCase().includes(q)));
   const icons = {fashion:"👗",dress:"👗",beauty:"💄",tech:"🎧",home:"🏠",fitness:"💪"};
   $("list").replaceChildren(...shown.map(p=>{
     const li=el("li"), a=el("a"), n=el("span","n");
     a.href=p.link; a.target="_blank"; a.rel="sponsored nofollow noopener";
     if(p.photo){const i=el("img"); i.src=p.photo; i.alt=""; n.append(i);} else n.textContent=icons[p.category.trim().toLowerCase()]||"🛍️";
-    n.append(el("span","tag","#"+p.no));
+    
     a.append(n, el("span","t",p.name), el("span","meta",p.store+" · paid link"), el("span","b","Shop now →"));
     li.append(a); return li;
   }));

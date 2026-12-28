@@ -2,13 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>body{margin:0}[hidden]{display:none!important}</style>
-</head>
-<body>
-<title>My product picks</title>
-<meta name="claude:search" content="A link-in-bio shop page for an Instagram creator. Visitors search or filter numbered product picks and tap through to buy. Similar to Linktree.">
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shop admin</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
 <style>
 /* layout: creator header over a two-column product grid; big number stickers match reel numbers */
@@ -32,73 +28,131 @@ ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(
 li a{height:100%;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);border-radius:20px;color:inherit;text-decoration:none;box-shadow:0 6px 18px #5a10401f;transition:transform .2s}
 li a:hover{transform:translateY(-4px)}
 .n{aspect-ratio:1;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,var(--g1),var(--g3));font-size:40px;font-weight:800;overflow:hidden}
-.n img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
-.tag{z-index:1}
+.n img{width:100%;height:100%;object-fit:cover}
 .t{flex:1;font-weight:600;overflow-wrap:anywhere}
 .t small{display:block;font-weight:400;color:var(--muted)}
 .b{padding:9px;border-radius:99px;background:var(--accent);color:var(--on);font-weight:600}
 @media (prefers-reduced-motion:reduce){li a{transition:none}}
-
-/* brighter cards */
-body{background:var(--bg) radial-gradient(circle at 15% 8%,#ff9a5c99,transparent 30rem),var(--bg);background:radial-gradient(circle at 10% 5%,#ff8a5caa,transparent 26rem),radial-gradient(circle at 90% 15%,#8b5cf6aa,transparent 28rem),radial-gradient(circle at 50% 95%,#ec489966,transparent 30rem),var(--bg);background-attachment:fixed}
-li a{border:2px solid #ffffff26}
-.n{position:relative;font-size:72px;color:#fff;background:linear-gradient(135deg,#ff7a59,#ff3d81)}
-li:nth-child(4n+2) .n{background:linear-gradient(135deg,#7c5cff,#2bc0ff)}
-li:nth-child(4n+3) .n{background:linear-gradient(135deg,#0fbf8f,#b6e34a)}
-li:nth-child(4n) .n{background:linear-gradient(135deg,#ffb020,#ff5e62)}
-.tag{position:absolute;top:8px;left:8px;padding:2px 12px;border-radius:99px;background:#fff;color:#2a1033;font-size:16px;font-weight:800}
-.t{font-size:17px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}
-.meta{flex:1;font-size:13px;color:var(--muted)}
-.b{background:linear-gradient(90deg,#ff7a59,#e91e78);color:#fff;font-size:17px;font-weight:800}
 </style>
+
+<style>
+[hidden]{display:none!important}body{margin:0}
+form{display:grid;gap:10px}form input{margin:0;border-radius:14px}label{text-align:left;font-size:14px}
+.row{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px;margin-top:8px;text-align:left}
+.row span{flex:1;min-width:0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
 <main>
-<div class="av" aria-hidden="true">✨</div>
-<h1>My product picks</h1>
-<p>Seen it in my reel or post? Find it here and tap to buy.</p>
-<p class="note">As an Amazon Associate I earn from qualifying purchases. Links here are paid links.</p>
-<input id="q" type="search" placeholder="Search products" aria-label="Search products">
-<nav id="cats"></nav>
-<ul id="list"></ul>
-<p id="none">Loading products…</p>
+<h1>Shop admin</h1>
+<p id="msg" role="status"></p>
+<form id="login">
+  <input id="email" type="email" placeholder="Email" required aria-label="Email">
+  <input id="pass" type="password" placeholder="Password" required aria-label="Password">
+  <button>Log in</button>
+</form>
+<section id="panel" hidden>
+  <form id="add">
+    <input id="link" type="url" placeholder="Your affiliate link (https://...)" required aria-label="Affiliate link">
+    <input id="name" placeholder="Product name" required aria-label="Product name">
+    <input id="category" placeholder="Category, e.g. Home" required aria-label="Category">
+    <input id="store" value="Amazon" required aria-label="Store">
+    <label>Photo (optional) <input id="photo" type="file" accept="image/*"></label>
+    <button id="save">Add product</button>
+    <button type="button" id="cancel" hidden>Cancel edit</button>
+  </form>
+  <div id="items"></div>
+  <p><button id="out">Log out</button></p>
+</section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
-let products = [];
 const $ = id => document.getElementById(id);
-let cat = "All";
-function el(tag, cls, text){const e=document.createElement(tag); if(cls)e.className=cls; if(text)e.textContent=text; return e;}
-function render(){
-  const q = $("q").value.trim().toLowerCase();
-  const shown = products.filter(p => (cat==="All"||p.category===cat) && (!q || p.name.toLowerCase().includes(q)));
-  const icons = {fashion:"👗",dress:"👗",beauty:"💄",tech:"🎧",home:"🏠",fitness:"💪"};
-  $("list").replaceChildren(...shown.map(p=>{
-    const li=el("li"), a=el("a"), n=el("span","n");
-    a.href=p.link; a.target="_blank"; a.rel="sponsored nofollow noopener";
-    if(p.photo){const i=el("img"); i.src=p.photo; i.alt=""; n.append(i);} else n.textContent=icons[p.category.trim().toLowerCase()]||"🛍️";
-    
-    a.append(n, el("span","t",p.name), el("span","meta",p.store+" · paid link"), el("span","b","Shop now →"));
-    li.append(a); return li;
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let editing = null;
+const say = t => $("msg").textContent = t;
+function show(on){ $("login").hidden=on; $("panel").hidden=!on; if(on) list(); }
+function reset(){ editing=null; $("add").reset(); $("save").textContent="Add product"; $("cancel").hidden=true; }
+function button(text, fn){ const b=document.createElement("button"); b.type="button"; b.textContent=text; b.onclick=fn; return b; }
+async function list(){
+  const {data,error} = await db.from("products").select("*").order("no",{ascending:false});
+  if(error) return say(error.message);
+  $("items").replaceChildren(...data.map(p=>{
+    const row=document.createElement("div"); row.className="row";
+    const t=document.createElement("span"); t.textContent="#"+p.no+" "+p.name;
+    row.append(t, button("Edit",()=>{
+      editing=p; for(const k of ["name","link","category","store"]) $(k).value=p[k];
+      $("save").textContent="Save changes"; $("cancel").hidden=false; scrollTo(0,0);
+    }), button("Delete", async e=>{
+      const b=e.target;
+      if(b.textContent!=="Sure?") return b.textContent="Sure?";
+      const {error}=await db.from("products").delete().eq("no",p.no);
+      say(error?error.message:"Deleted"); reset(); list();
+    }));
+    return row;
   }));
-  $("none").hidden = shown.length>0;
 }
-$("q").oninput=render;
-async function load(){
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword({email:$("email").value, password:$("pass").value});
+  if(error) return say(error.message === "Failed to fetch" ? "Cannot reach Supabase. Check the URL in config.js and your internet." : error.message);
+  say(""); show(true);
+};
+function readLink(text){
+  let u;
+  try{ u = new URL(text.trim()); }catch(e){ return null; }
+  const host = u.hostname.replace(/^www\./,"");
+  const inner = u.searchParams.get("url");
+  const sponsored = u.pathname.startsWith("/sspa/") && !!inner;
+  const page = sponsored ? new URL(inner, u.origin) : u;
+  const m = page.pathname.match(/\/([^\/]+)\/(?:dp|gp\/product)\//);
+  let name = "";
+  if(m && m[1]!=="gp"){ try{ name = decodeURIComponent(m[1]).replace(/-+/g," ").trim(); }catch(e){} }
+  const words = (name+" "+(page.searchParams.get("keywords")||"")).toLowerCase();
+  const rules = [
+    ["Fashion", /\b(kurti|kurta|saree|dress|shirt|t ?shirt|jeans|top|shoes?|sandals?|watch|bag|handbag|earrings?|sleeves?|lehenga)\b/],
+    ["Beauty", /\b(serum|cream|lipstick|shampoo|face ?wash|sunscreen|perfume|makeup|kajal)\b/],
+    ["Tech", /\b(phone|earbuds|headphones?|charger|cable|laptop|keyboard|mouse|tripod|speaker|ring light|power ?bank)\b/],
+    ["Home", /\b(lamp|kitchen|bottle|organi[sz]er|bedsheet|curtain|decor|cooker|mixer|storage|mug)\b/],
+    ["Fitness", /\b(yoga|dumbbells?|gym|fitness|skipping)\b/]];
+  const hit = rules.find(r => r[1].test(words));
+  const amazon = /(^|\.)(amazon\.[a-z.]+|amzn\.(to|in))$/.test(host);
+  const short = /^amzn\./.test(host);
+  return {name, category: hit ? hit[0] : "Other", store: amazon ? "Amazon" : host.split(".")[0].replace(/^./,c=>c.toUpperCase()),
+    warn: sponsored ? "This is a sponsored ad link and earns you nothing. Paste your own affiliate link."
+      : amazon && !short && !u.searchParams.get("tag") ? "No affiliate tag found. Use Get Link in Amazon Associates."
+      : !name ? "No name found in this link. Please type it." : "Check the details, then tap Add product."};
+}
+$("link").oninput = () => {
+  const r = readLink($("link").value);
+  if(!r || editing) return;
+  $("name").value=r.name; $("category").value=r.category; $("store").value=r.store; say(r.warn);
+};
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const item = {};
+  for(const k of ["name","link","category","store"]) item[k]=$(k).value.trim();
+  if(!item.link.startsWith("https://")) return say("The link must start with https://");
+  $("save").disabled=true; say("Saving...");
   try{
-    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    const {data,error} = await db.from("products").select("*").order("no",{ascending:false});
-    if(error) throw error;
-    products = data;
-  }catch(e){ $("none").textContent="Products could not load. Please refresh."; return; }
-  $("none").textContent = products.length ? "No product matches that search." : "New picks are coming soon.";
-  for (const c of ["All", ...new Set(products.map(p=>p.category))]) {
-    const b=el("button","",c); b.setAttribute("aria-pressed", c===cat);
-    b.onclick=()=>{cat=c; for(const x of $("cats").children) x.setAttribute("aria-pressed", x===b); render();};
-    $("cats").append(b);
-  }
-  render();
-}
-load();
+    const f=$("photo").files[0];
+    if(f){
+      const path=Date.now()+"."+f.name.split(".").pop().toLowerCase();
+      const up=await db.storage.from("photos").upload(path,f);
+      if(up.error) throw up.error;
+      item.photo=db.storage.from("photos").getPublicUrl(path).data.publicUrl;
+    }
+    const res = editing ? await db.from("products").update(item).eq("no",editing.no)
+                        : await db.from("products").insert(item);
+    if(res.error) throw res.error;
+    say("Saved"); reset(); list();
+  }catch(err){ say(err.message); }
+  $("save").disabled=false;
+};
+$("cancel").onclick = reset;
+$("out").onclick = async () => { await db.auth.signOut(); show(false); };
+db.auth.getSession().then(({data}) => show(!!data.session));
 </script>
 </body>
 </html>
