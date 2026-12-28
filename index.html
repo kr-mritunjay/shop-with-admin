@@ -71,6 +71,7 @@ li:nth-child(4n) .n{background:linear-gradient(135deg,#ffb020,#ff5e62)}
 <script src="config.js"></script>
 <script>
 let products = [];
+let db;
 const $ = id => document.getElementById(id);
 let cat = "All";
 function el(tag, cls, text){const e=document.createElement(tag); if(cls)e.className=cls; if(text)e.textContent=text; return e;}
@@ -80,7 +81,7 @@ function render(){
   const icons = {fashion:"👗",dress:"👗",beauty:"💄",tech:"🎧",home:"🏠",fitness:"💪"};
   $("list").replaceChildren(...shown.map(p=>{
     const li=el("li"), a=el("a"), n=el("span","n");
-    a.href=p.link; a.target="_blank"; a.rel="sponsored nofollow noopener";
+    a.href=p.link; a.onclick=()=>{ db.rpc("add_click",{p:p.no}).then(()=>{},()=>{}); }; a.target="_blank"; a.rel="sponsored nofollow noopener";
     if(p.photo){const i=el("img"); i.src=p.photo; i.alt=""; n.append(i);} else n.textContent=icons[p.category.trim().toLowerCase()]||"🛍️";
     
     if(products[0]===p) n.append(el("span","new","New"));
@@ -99,7 +100,7 @@ $("share").onclick = async () => {
 };
 async function load(){
   try{
-    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const {data,error} = await db.from("products").select("*").order("no",{ascending:false});
     if(error) throw error;
     products = data;

@@ -78,9 +78,11 @@ function button(text, fn){ const b=document.createElement("button"); b.type="but
 async function list(){
   const {data,error} = await db.from("products").select("*").order("no",{ascending:false});
   if(error) return say(error.message);
+  const c = await db.from("click_counts").select("*");
+  const clicks = new Map((c.data||[]).map(r=>[r.product_no,r.clicks]));
   $("items").replaceChildren(...data.map(p=>{
     const row=document.createElement("div"); row.className="row";
-    const t=document.createElement("span"); t.textContent="#"+p.no+" "+p.name;
+    const t=document.createElement("span"); t.textContent="#"+p.no+" "+p.name+(c.error ? "" : " · "+(clicks.get(p.no)||0)+" clicks");
     row.append(t, button("Edit",()=>{
       editing=p; for(const k of ["name","link","category","store"]) $(k).value=p[k];
       $("save").textContent="Save changes"; $("cancel").hidden=false; scrollTo(0,0);
